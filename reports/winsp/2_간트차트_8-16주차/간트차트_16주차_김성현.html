@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>간트차트 — 무역나침반(TradeCompass)</title>
+<style>
+  :root{
+    --cols: 46px 240px 64px 50px 52px 62px repeat(16, minmax(0,1fr));
+    --ink:#16202B;
+    --soft:#5A6673;
+    --paper:#FFFFFF;
+    --board:#F1F3F5;
+    --rule:#D8DEE4;
+    --grid:#EAEEF2;
+    --band:#F6F8FA;
+    --late:#C0392B;
+    --p1:#2F5D8C;
+    --p2:#B4762C;
+    --p3:#2E7F73;
+    --p4:#8A5793;
+    --p5:#4B5560;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:32px 24px 56px;
+    background:var(--board); color:var(--ink);
+    font-family:'Pretendard','Pretendard Variable',-apple-system,BlinkMacSystemFont,
+                'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif;
+    font-size:14px; line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .sheet{max-width:1200px;margin:0 auto;background:var(--paper);border:1px solid var(--rule);padding:36px 36px 40px;}
+
+  /* ---------- 머리말 ---------- */
+  .doc-head{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:flex-end;
+            justify-content:space-between;padding-bottom:18px;border-bottom:2px solid var(--ink);}
+  .doc-head h1{margin:0 0 4px;font-size:23px;font-weight:700;letter-spacing:-.02em;}
+  .doc-head p{margin:0;color:var(--soft);font-size:13px;}
+  .meta{display:grid;grid-template-columns:auto auto;gap:3px 16px;font-size:12.5px;color:var(--soft);}
+  .meta dt{margin:0;}
+  .meta dd{margin:0;color:var(--ink);font-variant-numeric:tabular-nums;}
+  .meta dd em{font-style:normal;color:var(--late);font-weight:600;}
+
+  /* ---------- 진척 요약 ---------- */
+  .status{display:flex;flex-wrap:wrap;gap:14px 30px;align-items:center;
+          margin-top:18px;padding:14px 18px;background:var(--band);border:1px solid var(--rule);}
+  .status .kpi{display:flex;align-items:baseline;gap:8px;}
+  .status .kpi b{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;}
+  .status .kpi small{font-size:12.5px;color:var(--soft);}
+  .gauge{flex:1 1 220px;min-width:200px;}
+  .gauge .rail{position:relative;height:10px;background:#E1E6EB;border-radius:2px;overflow:hidden;}
+  .gauge .real{position:absolute;left:0;top:0;bottom:0;width:51%;background:var(--ink);}
+  .gauge .plan{position:absolute;top:-4px;bottom:-4px;left:57%;width:2px;background:var(--late);}
+  .gauge .cap{display:flex;justify-content:space-between;margin-top:5px;font-size:11.5px;color:var(--soft);}
+
+  /* ---------- 차트 ---------- */
+  .scroller{overflow-x:auto;margin-top:24px;}
+  .gantt{min-width:1050px;border:1px solid var(--rule);}
+  .row{display:grid;grid-template-columns:var(--cols);border-bottom:1px solid var(--rule);}
+  .row:last-child{border-bottom:none;}
+  .c{grid-row:1;padding:7px 9px;border-right:1px solid var(--rule);
+     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;min-width:0;}
+  .c.dim{color:var(--soft);font-size:12.5px;}
+  .c.num{text-align:right;font-variant-numeric:tabular-nums;color:var(--soft);}
+  .c.mid{text-align:center;font-variant-numeric:tabular-nums;color:var(--soft);}
+  .cell{grid-row:1;border-right:1px solid var(--grid);}
+  .cell:nth-of-type(4n){border-right-color:var(--rule);}
+  .cell:last-of-type{border-right:none;}
+
+  /* 머리글 */
+  .head-m .c,.head-m .month{background:var(--ink);color:#fff;font-weight:600;border-right-color:#39434F;}
+  .month{grid-row:1;display:flex;align-items:center;justify-content:center;font-size:12.5px;}
+  .head-w .c,.head-w .week{background:var(--band);font-size:12px;font-weight:600;color:var(--soft);}
+  .week{grid-row:1;display:flex;align-items:center;justify-content:center;
+        border-right:1px solid var(--grid);font-variant-numeric:tabular-nums;padding:5px 0;}
+  .week:nth-of-type(4n){border-right-color:var(--rule);}
+  .week.now{background:#FBE9E7;color:var(--late);}
+
+  /* 본문 + 오늘 기준선 */
+  .body{position:relative;}
+  .overlay{position:absolute;inset:0;display:grid;grid-template-columns:var(--cols);
+           grid-template-rows:1fr;pointer-events:none;}
+  .today{grid-column:10;grid-row:1;position:relative;}
+  .today::before{content:'';position:absolute;left:80%;top:0;bottom:0;border-left:2px dashed var(--late);}
+  .today::after{content:var(--today-label);position:absolute;left:80%;top:0;transform:translateX(-50%);
+                background:var(--late);color:#fff;font-size:10.5px;line-height:1.5;
+                padding:1px 7px;border-radius:0 0 3px 3px;white-space:nowrap;}
+
+  /* 단계 행 */
+  .phase .c{background:var(--band);font-weight:700;}
+  .phase .cell{background:var(--band);}
+  .summary{grid-row:1;align-self:center;height:9px;background:#C6CCD3;position:relative;
+           clip-path:polygon(0 0,100% 0,100% 100%,calc(100% - 6px) 42%,6px 42%,0 100%);}
+  .summary i{position:absolute;left:0;top:0;bottom:0;background:var(--soft);}
+
+  /* 작업 막대 */
+  .bar{grid-row:1;align-self:center;height:19px;margin:0 2px;border-radius:3px;
+       background:#E4E9EE;position:relative;overflow:hidden;}
+  .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--c);}
+  .bar.p1{--c:var(--p1);background:color-mix(in srgb,var(--p1) 18%,#fff);}
+  .bar.p2{--c:var(--p2);background:color-mix(in srgb,var(--p2) 18%,#fff);}
+  .bar.p3{--c:var(--p3);background:color-mix(in srgb,var(--p3) 18%,#fff);}
+  .bar.p4{--c:var(--p4);background:color-mix(in srgb,var(--p4) 18%,#fff);}
+  .bar.p5{--c:var(--p5);background:color-mix(in srgb,var(--p5) 18%,#fff);}
+  .bar.late{outline:1.5px solid var(--late);outline-offset:-1px;}
+
+  .pct{color:var(--soft);}
+  .pct.done{color:var(--ink);}
+  .pct.late{color:var(--late);font-weight:700;}
+
+  /* 마일스톤 */
+  .ms .c.task::before{content:'◆ ';}
+  .diamond{grid-row:1;align-self:center;justify-self:center;width:13px;height:13px;
+           background:var(--ink);transform:rotate(45deg);}
+  .diamond.open{background:#fff;border:2px solid var(--soft);}
+
+  .legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px;font-size:12.5px;color:var(--soft);}
+  .legend span{display:flex;align-items:center;gap:7px;}
+  .sw{width:22px;height:9px;border-radius:2px;display:inline-block;}
+  .sw.half{background:linear-gradient(to right,var(--p2) 50%,color-mix(in srgb,var(--p2) 18%,#fff) 50%);}
+  .sw.ms{width:11px;height:11px;border-radius:0;transform:rotate(45deg);background:var(--ink);}
+  .sw.line{width:2px;height:14px;border-radius:0;background:var(--late);}
+
+  /* ---------- 설명 ---------- */
+  .notes{margin-top:38px;padding-top:26px;border-top:1px solid var(--rule);
+         display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:28px 40px;}
+  .notes h2{margin:0 0 10px;font-size:15px;font-weight:700;}
+  .notes ol,.notes ul{margin:0;padding-left:19px;}
+  .notes li{margin-bottom:7px;font-size:13px;color:#333E4A;}
+  .notes li b{color:var(--ink);}
+  .notes p{margin:0;font-size:13px;color:#333E4A;}
+  .fix{color:var(--soft);}
+
+  @media print{
+    @page{size:A4 landscape;margin:11mm;}
+    body{background:#fff;padding:0;font-size:11px;}
+    .sheet{border:none;padding:0;max-width:none;}
+    .scroller{overflow:visible;}
+    .gantt{min-width:0;}
+    .notes{break-inside:avoid;}
+  }
+</style>
+<style>:root{--today-label:'오늘(16주차)';} .today{grid-column:22;}.today::after{transform:translateX(-92%);}</style>
+</head>
+<body>
+<div class="sheet">
+  <header class="doc-head">
+    <div>
+      <h1>무역나침반(TradeCompass) 개발 일정</h1>
+      <p>2026학년도 2학기 금융AI 과제 · 국제물류학과 3학년</p>
+    </div>
+    <dl class="meta">
+      <dt>계획 기간</dt><dd>2026. 09. 01 ~ <strong>12. 19</strong> (16주)</dd>
+      <dt>작성 기준일</dt><dd><em>2026. 12. 14 (16주차)</em></dd>
+      <dt>잔여 기간</dt><dd>0주</dd>
+      <dt>본인 역할</dt><dd>기획·프론트엔드 디자인·실무 도구·AI 기능·백엔드 (전 과정 주도)</dd>
+    </dl>
+  </header>
+  <section class="status">
+    <div class="kpi"><b>95%</b><small>기준일 현재 진행률</small></div>
+    <div class="kpi"><b>100%</b><small>계획상 진행률</small></div>
+    <div class="kpi"><b style="color:var(--late)">-5%p</b><small>계획 대비</small></div>
+    <div class="gauge">
+      <div class="rail"><div class="real" style="width:95%"></div><div class="plan" style="left:100%"></div></div>
+      <div class="cap"><span>실적 95%</span><span>계획 100%</span></div>
+    </div>
+  </section>
+  <div class="scroller"><div class="gantt">
+    <div class="row head-m">
+      <div class="c">WBS</div><div class="c">작업 내용</div><div class="c">담당</div>
+      <div class="c num">기간</div><div class="c mid">선행</div><div class="c mid">진행</div>
+      <div class="month" style="grid-column:7/span 4">9월</div>
+      <div class="month" style="grid-column:11/span 4">10월</div>
+      <div class="month" style="grid-column:15/span 4">11월</div>
+      <div class="month" style="grid-column:19/span 4">12월</div>
+    </div>
+    <div class="row head-w">
+      <div class="c"></div><div class="c"></div><div class="c"></div>
+      <div class="c num">(주)</div><div class="c mid">작업</div><div class="c mid">률</div>
+      <div class="week">1</div><div class="week">2</div><div class="week">3</div><div class="week">4</div><div class="week">5</div><div class="week">6</div><div class="week">7</div><div class="week">8</div><div class="week">9</div><div class="week">10</div><div class="week">11</div><div class="week">12</div><div class="week">13</div><div class="week">14</div><div class="week">15</div><div class="week now">16</div>
+    </div>
+    <div class="body">
+      <div class="row phase"><div class="c">1</div><div class="c task">기획 · UI · 파이프라인 구체화</div><div class="c dim">전체</div><div class="c num">3주</div><div class="c mid">–</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="summary" style="grid-column:7/span 3"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">1.1</div><div class="c task">프로젝트 기획 및 요구사항 정의</div><div class="c dim">전체</div><div class="c num">1주</div><div class="c mid">–</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p1" style="grid-column:7/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">1.2</div><div class="c task">UI 디자인 컨셉 확정 (나침반 모티프)</div><div class="c dim">전체</div><div class="c num">1주</div><div class="c mid">1.1</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p1" style="grid-column:8/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">1.3</div><div class="c task">뉴스 수집-분석 파이프라인 · 개발환경 구축</div><div class="c dim">전체</div><div class="c num">1주</div><div class="c mid">1.2</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p1" style="grid-column:9/span 1"><i style="width:100%"></i></div></div><div class="row ms"><div class="c dim">M1</div><div class="c task">3주차 발표</div><div class="c dim">전체</div><div class="c num">–</div><div class="c mid">1.3</div><div class="c mid pct done">완료</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="diamond" style="grid-column:9"></div></div><div class="row phase"><div class="c">2</div><div class="c task">AI 요약 · 인증 · 워크스페이스</div><div class="c dim">전체</div><div class="c num">2주</div><div class="c mid">1</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="summary" style="grid-column:10/span 2"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">2.1</div><div class="c task">섹터별 주목 종목 Top3 알고리즘 설계</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">1.3</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p2" style="grid-column:10/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">2.2</div><div class="c task">AI 요약 리포트 입력·출력 설계</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">1.3</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p2" style="grid-column:10/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">2.3</div><div class="c task">인증 시스템 · 워크스페이스 구현</div><div class="c dim">김성현</div><div class="c num">2주</div><div class="c mid">2.2</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p2" style="grid-column:10/span 2"><i style="width:100%"></i></div></div><div class="row ms"><div class="c dim">M2</div><div class="c task">4주차 발표</div><div class="c dim">전체</div><div class="c num">–</div><div class="c mid">2.2</div><div class="c mid pct done">완료</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="diamond" style="grid-column:10"></div></div><div class="row phase"><div class="c">3</div><div class="c task">MVP 배포 · 로깅 · 통관 도우미</div><div class="c dim">전체</div><div class="c num">2주</div><div class="c mid">2</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="summary" style="grid-column:11/span 2"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">3.1</div><div class="c task">초안 MVP 배포 · 환경변수 분리</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">2.3</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p3" style="grid-column:11/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">3.2</div><div class="c task">Top10 점수 공식 · 24시간 속보 · AI 필터</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">3.1</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p3" style="grid-column:12/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">3.3</div><div class="c task">통관 도우미 4종 · 디자인 개편</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">3.1</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p3" style="grid-column:12/span 1"><i style="width:100%"></i></div></div><div class="row phase"><div class="c">4</div><div class="c task">최종 검증 · 문서화 (팀원)</div><div class="c dim">팀원</div><div class="c num">1주</div><div class="c mid">3</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="summary" style="grid-column:13/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">4.1</div><div class="c task">스케줄러 · 캐싱 · 중간점검 보안 개선</div><div class="c dim">팀원</div><div class="c num">1주</div><div class="c mid">3.2</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p5" style="grid-column:13/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">4.2</div><div class="c task">E2E 테스트 · README 문서화</div><div class="c dim">팀원</div><div class="c num">1주</div><div class="c mid">4.1</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p5" style="grid-column:13/span 1"><i style="width:100%"></i></div></div><div class="row ms"><div class="c dim">M3</div><div class="c task">7주차 중간점검</div><div class="c dim">전체</div><div class="c num">–</div><div class="c mid">4.1</div><div class="c mid pct done">완료</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="diamond" style="grid-column:13"></div></div><div class="row phase"><div class="c">5</div><div class="c task">점수 검증 · 신뢰도 · 수출 서류 도구</div><div class="c dim">김성현</div><div class="c num">4주</div><div class="c mid">4</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="summary" style="grid-column:13/span 4"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">5.1</div><div class="c task">점수 산정 리서치 · 제안식 비교 검증 · 분류 보완</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">3.2</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p4" style="grid-column:13/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">5.2</div><div class="c task">검증·분류 수정 반영 · 저장소 협업 정리 · 중간발표 준비</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">5.1</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p4" style="grid-column:14/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">5.3</div><div class="c task">Top10·섹터 노출도 신뢰도 보완 · 운영 점검</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">5.2</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p4" style="grid-column:15/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">5.4</div><div class="c task">수출 서류 도우미 3종 · 하자 점검 · HSK 10자리</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">5.3</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p4" style="grid-column:16/span 1"><i style="width:100%"></i></div></div><div class="row ms"><div class="c dim">M4</div><div class="c task">9주차 중간발표</div><div class="c dim">전체</div><div class="c num">–</div><div class="c mid">5.2</div><div class="c mid pct done">완료</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="diamond" style="grid-column:15"></div></div><div class="row phase"><div class="c">6</div><div class="c task">실무 도구 확장 · 거래 중심 개편</div><div class="c dim">김성현</div><div class="c num">2주</div><div class="c mid">5</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="summary" style="grid-column:17/span 2"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">6.1</div><div class="c task">시장 브리핑 · 물류업체 찾기 · 견적 · 서신 · 창업 도구</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">5.4</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p1" style="grid-column:17/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">6.2</div><div class="c task">메뉴 5개 · 내 거래 화면 · 진행표 저장 · Top10 규칙</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">6.1</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p1" style="grid-column:18/span 1"><i style="width:100%"></i></div></div><div class="row phase"><div class="c">7</div><div class="c task">AI 무역팀 · 첫 수출 집중</div><div class="c dim">김성현</div><div class="c num">2주</div><div class="c mid">6</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="summary" style="grid-column:19/span 2"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">7.1</div><div class="c task">소개 홈 · 실사용 평가 반영 · AI 무역팀 1차</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">6.2</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p2" style="grid-column:19/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">7.2</div><div class="c task">AI 무역팀 2차 · 교수 피드백 · 계정 · HS 평가 500건</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">7.1</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p2" style="grid-column:20/span 1"><i style="width:100%"></i></div></div><div class="row phase"><div class="c">8</div><div class="c task">마무리 · 최종 발표</div><div class="c dim">김성현</div><div class="c num">2주</div><div class="c mid">7</div><div class="c mid pct ">50%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="summary" style="grid-column:21/span 2"><i style="width:50%"></i></div></div><div class="row"><div class="c dim">8.1</div><div class="c task">국제배송비 비교 · AI 무역팀 사용성 · 산출물 8종</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">7.2</div><div class="c mid pct done">100%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p3" style="grid-column:21/span 1"><i style="width:100%"></i></div></div><div class="row"><div class="c dim">8.2</div><div class="c task">최종 발표 · 최종 보고서 제출 · 운영 최종 점검</div><div class="c dim">김성현</div><div class="c num">1주</div><div class="c mid">8.1</div><div class="c mid pct ">0%</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="bar p3" style="grid-column:22/span 1"><i style="width:0%"></i></div></div><div class="row ms"><div class="c dim">M5</div><div class="c task">16주차 최종 발표</div><div class="c dim">전체</div><div class="c num">–</div><div class="c mid">8.1</div><div class="c mid pct">예정</div><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i><div class="diamond open" style="grid-column:22"></div></div>
+      <div class="overlay"><div class="today"></div></div>
+    </div>
+  </div></div>
+  <div class="legend">
+    <span><i class="sw" style="background:var(--p1)"></i>기획 · 실무 도구</span>
+    <span><i class="sw" style="background:var(--p2)"></i>AI · 인증 · AI 무역팀</span>
+    <span><i class="sw" style="background:var(--p3)"></i>배포 · 마무리</span>
+    <span><i class="sw" style="background:var(--p4)"></i>점수 신뢰도 · 서류 도구</span>
+    <span><i class="sw" style="background:var(--p5)"></i>최종 검증 · 문서화(팀원)</span>
+    <span><i class="sw half"></i>진한 부분 = 완료된 분량</span>
+    <span><i class="sw ms"></i>완료된 마일스톤</span>
+    <span><i class="sw line"></i>기준일(오늘)</span>
+  </div>
+  <section class="notes">
+    <div>
+      <h2>이 차트를 만든 순서</h2>
+      <ol>
+        <li><b>중간점검까지의 단계(1~4)는 그대로 둔다.</b> 앞선 보고서와 번호가 같아 바로 비교할 수 있습니다.</li>
+        <li><b>7주차 이후 단계(5~8)를 새로 붙인다.</b> 점수 검증·신뢰도·서류 → 실무 도구·거래 중심 → AI 무역팀 → 마무리 순서입니다.</li>
+        <li><b>한 주에 작업 하나를 끝내는 것을 목표로 잡았다.</b> 각 작업은 보고서 마일스톤 11~20번과 1:1로 대응합니다.</li>
+        <li><b>선행 작업을 먼저 정한다.</b> 거래 중심 개편(6.2)이 끝나야 AI 무역팀(7.1)이 거래 정보를 쓸 수 있습니다.</li>
+        <li><b>발표·점검일은 ◆로 찍는다.</b> 중간점검(7주차), 중간발표(9주차), 최종 발표(16주차)가 큰 마일스톤입니다.</li>
+        <li><b>기준일 선을 긋고 진행률을 채운다.</b> 진행률은 작업 23개 중 끝난 작업의 비율입니다.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>진척 표시 읽는 법</h2>
+      <ul>
+        <li>빨간 세로선이 <b>오늘(16주차)</b>입니다. 선 왼쪽의 막대는 이미 끝나 있어야 정상입니다.</li>
+        <li>8.2(최종 발표·제출)는 이번 주 진행 중이라 아직 채우지 않았습니다. 그 밖의 작업은 모두 완료했습니다.</li>
+        <li>2.3(인증·워크스페이스)은 4~5주차 계획이었으나 6주차에 끝나 진하게 채워져 있습니다.</li>
+        <li>계획 100% 대비 실적 95%처럼 <b>두 숫자를 나란히</b> 쓰면 진척 근거가 분명해집니다.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>보고서 본문 서술 예시</h2>
+      <p>본 과제는 16주 일정으로 계획하여 2026년 12월 19일 종료를 목표로 한다. 작성 기준일인 12월 14일 현재 16주차로, 이번 주 작업(8.2(최종 발표))은 진행 중이다. 전체 진행률은 95%로 계획(100%) 대비 5%p 지연된 상태이다. 남은 작업은 최종 발표·최종 보고서 제출·운영 최종 점검(8.2)이다.</p>
+    </div>
+  </section>
+</div>
+</body></html>

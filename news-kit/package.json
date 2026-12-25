@@ -1,0 +1,12 @@
+{
+  "name": "trade-news-kit",
+  "private": true,
+  "description": "무역 뉴스 수집·분류·주간 Top 10·24시간 속보 + 뉴스 페이지 (외부 패키지 없음)",
+  "scripts": {
+    "collect": "node scripts/collect.js && node scripts/breaking.js",
+    "publish": "node scripts/publish.js",
+    "breaking": "node scripts/breaking.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": { "node": ">=18" }
+}

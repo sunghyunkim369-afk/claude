@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>무역 뉴스</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --card: #ffffff; --ink: #1b2233; --mute: #667085; --line: #e4e0d6;
+    --accent: #1f4e79; --warm: #b3621b; --up: #c0392b; --down: #1e8449; --info: #5b6b85;
+    --hi: #fdf1e4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11151d; --card: #1a202b; --ink: #e8ebf1; --mute: #98a2b3; --line: #2a3140;
+      --accent: #8fb3d9; --warm: #e9a23b; --up: #ef8a7d; --down: #7fd19b; --info: #a9b6cc; --hi: #2a2418; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; }
+  a { color: inherit; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+  header.top { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: end; justify-content: space-between; margin-bottom: 20px; }
+  header.top h1 { margin: 0; font-size: 28px; letter-spacing: -0.5px; }
+  .meta { color: var(--mute); font-size: 13px; }
+  .grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 8px; margin-bottom: 16px; }
+  section.card h2 { margin: 0 0 12px; font-size: 17px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  section.card h2 small { color: var(--mute); font-weight: 400; font-size: 12px; }
+  .brief h3 { margin: 0 0 8px; font-size: 20px; line-height: 1.35; }
+  .brief ul { margin: 0 0 10px; padding-left: 18px; }
+  ol, ul.plain { list-style: none; margin: 0; padding: 0; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--hi); color: var(--warm); margin-right: 6px; vertical-align: 1px; white-space: nowrap; }
+  .dir { font-style: normal; font-size: 11px; font-weight: 700; margin-right: 6px; }
+  .dir.up { color: var(--up); } .dir.down { color: var(--down); } .dir.info, .dir.neutral { color: var(--info); }
+  /* Top 10 */
+  .issue { border-top: 1px solid var(--line); }
+  .issue:first-child { border-top: 0; }
+  .issue details > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; padding: 12px 0; align-items: center; }
+  .issue details > summary::-webkit-details-marker { display: none; }
+  .rank { font-size: 22px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1; }
+  .move { display: block; font-size: 11px; font-weight: 600; margin-top: 4px; }
+  .move.up { color: var(--up); } .move.down { color: var(--down); } .move.new { color: var(--warm); } .move.same { color: var(--mute); }
+  .issue h3 { margin: 0 0 3px; font-size: 15px; line-height: 1.4; }
+  .src { color: var(--mute); font-size: 12px; }
+  .score { text-align: right; min-width: 76px; }
+  .score b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .score small { display: block; color: var(--mute); font-size: 11px; }
+  .score svg { display: block; margin: 4px 0 0 auto; }
+  .detail { padding: 0 0 14px 56px; }
+  @media (max-width: 520px) { .detail { padding-left: 0; } }
+  .parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 2px 0 10px; }
+  .part { font-size: 11px; color: var(--mute); }
+  .bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 3px; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .arts li { font-size: 13px; padding: 4px 0; border-top: 1px dashed var(--line); }
+  .arts li:first-child { border-top: 0; }
+  .arts .src { margin-left: 4px; }
+  /* 속보·뉴스 */
+  .row { display: grid; grid-template-columns: 56px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row .t { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .row .t b { display: block; color: var(--ink); font-size: 13px; }
+  .row h3 { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.45; }
+  .orig { color: var(--mute); font-size: 12px; margin-top: 2px; }
+  .why { color: var(--mute); font-size: 12px; margin: 3px 0 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chips button { font: inherit; font-size: 12px; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 99px; padding: 3px 10px; cursor: pointer; }
+  .chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--card); }
+  .risk { display: grid; grid-template-columns: 44px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .risk:first-child { border-top: 0; }
+  .lv { font-size: 11px; font-weight: 700; border-radius: 6px; text-align: center; padding: 2px 0; height: fit-content; }
+  .lv.심각 { background: var(--up); color: var(--card); } .lv.주의 { background: var(--warm); color: var(--card); } .lv.관찰 { background: var(--line); color: var(--ink); }
+  .risk h3 { margin: 0; font-size: 14px; } .risk p { margin: 2px 0 0; font-size: 12px; color: var(--mute); }
+  .note { color: var(--mute); font-size: 12px; margin: 4px 0 12px; }
+  .empty { color: var(--mute); font-size: 13px; padding: 8px 0 14px; }
+  footer { color: var(--mute); font-size: 12px; margin-top: 8px; }
+  footer code { font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="empty">데이터를 불러오는 중…</p></div>
+
+<!-- scripts/publish.js 가 만든 주간 데이터, scripts/breaking.js 가 만든 속보 -->
+<script src="data.js"></script>
+<script src="breaking.js"></script>
+<script>
+(() => {
+  const D = window.TC_DATA, B = window.TC_BREAKING;
+  const app = document.getElementById("app");
+  if (!D) { app.innerHTML = `<p class="empty">data.js 가 없어요. <code>npm run publish</code> 로 먼저 만들어 주세요.</p>`; return; }
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ext = (url, text) => /^https?:\/\//.test(url || "") ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>` : text;
+  const DIR = { up: ["조치 강화", "up"], down: ["조치 완화", "down"], info: ["동향", "info"], neutral: ["중립", "neutral"] };
+  const dir = (d) => { const [t, c] = DIR[d] || DIR.neutral; return `<em class="dir ${c}">${t}</em>`; };
+  const signed = (v) => `${v > 0 ? "+" : ""}${v}%`;
+
+  function ago(iso, now = Date.now()) {
+    const m = Math.max(1, Math.round((now - Date.parse(iso)) / 60000));
+    if (m < 60) return `${m}분 전`;
+    if (m < 1440) return `${Math.round(m / 60)}시간 전`;
+    return `${Math.round(m / 1440)}일 전`;
+  }
+  // 최근 5주 보도 건수 꺾은선
+  function spark(trend, w = 64, h = 20) {
+    if (!trend || trend.length < 2) return "";
+    const max = Math.max(1, ...trend), step = w / (trend.length - 1);
+    const pts = trend.map((v, i) => `${(i * step).toFixed(1)},${(h - 2 - (v / max) * (h - 4)).toFixed(1)}`).join(" ");
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="최근 ${trend.length}주 보도 건수 ${trend.join(", ")}"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".7"/></svg>`;
+  }
+  const move = (x) => x.move == null ? "" : x.move === "new" ? `<span class="move new">NEW</span>`
+    : x.move > 0 ? `<span class="move up">▲${x.move}</span>` : x.move < 0 ? `<span class="move down">▼${-x.move}</span>` : `<span class="move same">–</span>`;
+  const change = (x) => x.change == null ? "새 이슈" : x.ratio >= 2 ? `지난주의 ${x.ratio}배` : `지난주 대비 ${signed(x.change)}`;
+  const enLine = (n) => n.orig ? `<div class="orig">원문: ${esc(n.orig)}</div>` : "";
+  const part = (label, v) => `<div class="part">${label} ${Math.round(v * 100)}<div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div></div>`;
+
+  const issueItem = (x, i) => `
+    <li class="issue"><details>
+      <summary>
+        <span class="rank">${String(i + 1).padStart(2, "0")}${move(x)}</span>
+        <div>
+          <h3><span class="tag">${esc(x.keyword)}</span>${esc(x.title)}</h3>
+          <div class="src">${esc(x.source)} · ${esc(x.time)} · 보도 ${x.reports}건 (${change(x)})</div>
+        </div>
+        <div class="score"><b>${Math.round(x.score)}</b><small>이슈 점수</small>${spark(x.trend)}</div>
+      </summary>
+      <div class="detail">
+        <div class="parts">${part("보도량", x.parts.volume)}${part("추세", x.parts.momentum)}${part("한국 관련도", x.parts.relevance)}</div>
+        <div class="src" style="margin-bottom:6px">조치 방향: 강화 ${x.up} · 완화 ${x.down} · 기타 ${x.neutral}</div>
+        <ol class="arts">${(x.articles || []).map(a => `<li>${ext(a.link, esc(a.title))}<span class="src">${esc(a.source)}${a.outlets > 1 ? ` 외 ${a.outlets - 1}곳` : ""} · ${esc(a.at)}</span></li>`).join("")}</ol>
+      </div>
+    </details></li>`;
+
+  const newsRow = (n) => `
+    <li class="row" data-tag="${esc(n.tag)}">
+      <div class="t"><b>${esc(n.time)}</b>${esc(n.clock || "")}</div>
+      <div>
+        <h3><span class="tag">${esc(n.tag)}</span>${ext(n.link, esc(n.title))}</h3>${enLine(n)}
+        <p class="why">${dir(n.direction)}${esc(n.source)}${n.outlets > 1 ? ` 외 ${n.outlets - 1}곳` : ""}${n.why ? ` · ${esc(n.why)}` : ""}</p>
+      </div>
+    </li>`;
+
+  // 속보: 생성 시각 기준 24시간 목록. 지금 기준으로 24시간이 지난 기사는 숨겨요
+  function breakingBlock() {
+    if (!B || !B.items) return `<p class="empty">breaking.js 가 없어요. <code>npm run breaking</code> 으로 만들어 주세요.</p>`;
+    const now = Date.now(), fresh = B.items.filter(a => now - Date.parse(a.at) <= B.hours * 3600000);
+    const list = fresh.length ? fresh : B.items, stale = !fresh.length && B.items.length;
+    if (!list.length) return `<p class="empty">최근 ${B.hours}시간 무역 기사가 없어요.</p>`;
+    return `${stale ? `<p class="note">지금 기준 ${B.hours}시간 안의 기사가 없어서, 마지막 생성 시각(${esc(B.generated.slice(0, 16).replace("T", " "))} UTC) 기준 목록을 보여 줘요.</p>` : ""}
+      <ol>${list.map(a => `<li class="row"><div class="t"><b>${esc(ago(a.at, stale ? Date.parse(B.generated) : now))}</b></div>
+        <div><h3><span class="tag">${esc(a.tag)}</span>${ext(a.link, esc(a.title))}</h3>${enLine(a)}<p class="why">${dir(a.direction)}${esc(a.source)}${a.outlets > 1 ? ` 외 ${a.outlets - 1}곳` : ""}</p></div></li>`).join("")}</ol>`;
+  }
+
+  const tags = [...new Set((D.news || []).map(n => n.tag))];
+  const m = D.meta;
+  app.innerHTML = `
+    <header class="top">
+      <div><h1>무역 뉴스</h1><div class="meta">${esc(m.period)} · 기사 ${m.sources}건 · 언론사·기관 ${m.outlets}곳</div></div>
+      <div class="meta">갱신 ${esc(m.date)} ${esc(m.updatedAt)} (KST)</div>
+    </header>
+    <div class="grid">
+      <div>
+        <section class="card brief"><h2>이번 주 요약</h2>
+          <h3>${esc(D.bearing.headline)}</h3>
+          <ul>${D.bearing.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
+        </section>
+        <section class="card"><h2>주간 Top 10 무역 이슈 <small>눌러서 기사 보기${m.lastWeek ? ` · 순위 변화는 ${esc(m.lastWeek)} 주 대비` : ""}</small></h2>
+          <ol>${D.issues.map(issueItem).join("")}</ol>
+          ${m.dropped && m.dropped.length ? `<p class="note">지난주 Top 10에서 빠진 이슈: ${m.dropped.map(esc).join(", ")}</p>` : ""}
+        </section>
+        <section class="card"><h2>뉴스 <small>중요도 순으로 고른 뒤 최신순</small></h2>
+          <div class="chips" role="group" aria-label="주제 거르기"><button aria-pressed="true" data-f="">전체</button>${tags.map(t => `<button aria-pressed="false" data-f="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+          <ol id="news">${(D.news || []).map(newsRow).join("")}</ol>
+        </section>
+      </div>
+      <div>
+        <section class="card"><h2>24시간 속보 <small>신뢰 언론사 · 최신순</small></h2>${breakingBlock()}</section>
+        <section class="card"><h2>리스크 이슈 <small>수출통제·제재·해운·공급망·원자재</small></h2>
+          ${D.risks && D.risks.length ? `<ol>${D.risks.map(r => `<li class="risk"><span class="lv ${esc(r.level)}">${esc(r.level)}</span><div><h3>${esc(r.title)} <span class="src">${esc(r.effect)}</span></h3><p>${ext(r.link, esc(r.detail))}</p></div></li>`).join("")}</ol>` : `<p class="empty">이번 주 리스크 이슈가 없어요.</p>`}
+        </section>
+        <section class="card"><h2>점수 계산</h2>
+          <p class="note">이슈 = 주제 × 상대국. 점수 = 100 × (0.6·보도량 + 0.4·추세) × (0.6 + 0.4·한국 관련도).
+          보도량은 언론사 신뢰도·최신성·보도 범위로 가중한 기사 수(같은 언론사 반복은 덜 셈), 추세는 직전 4주 대비 비중 변화예요.
+          화면에는 제목·출처·원문 링크만 싣고 기사 발췌는 싣지 않아요.</p>
+        </section>
+      </div>
+    </div>
+    <footer>보관 기사 ${m.archive}건 · 생성 ${esc(m.generated)}</footer>`;
+
+  app.querySelector(".chips").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    app.querySelectorAll(".chips button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    app.querySelectorAll("#news .row").forEach(r => { r.hidden = !!b.dataset.f && r.dataset.tag !== b.dataset.f; });
+  });
+})();
+</script>
+</body>
+</html>

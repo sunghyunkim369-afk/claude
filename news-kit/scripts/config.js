@@ -1,0 +1,168 @@
+// 뉴스 파이프라인 설정: 출처, 이슈 분류표, 섹터, 점수 가중치
+// 바꿀 일이 생기면 이 파일만 고치면 돼요. (자세한 근거: docs/news-algorithm.md)
+
+// ── 1. 출처 ─────────────────────────────────────────────────────────
+// tier: 신뢰도 가중치 (정부·국제기구 1.0 > 통신사 0.9 > 주요 경제지·방송 0.8 > 전문지 0.7)
+// enabled: false 면 수집기가 건너뛰어요. 이용약관 확인이 끝나지 않았거나 robots.txt 가 막은 출처는 꺼 둬요 (docs/sources.md)
+// 2026-10-06 팀 규칙: Google 뉴스 검색(robots.txt 가 /rss 미허용)과 WTO RSS(robots.txt 전체 금지)는 삭제,
+//                    한국경제는 이용약관(자동 수집 조항) 확인 전까지 꺼 둠
+const FEEDS = [
+  { id: "yna-economy", name: "연합뉴스", tier: 0.9, enabled: true, url: "https://www.yna.co.kr/rss/economy.xml" },
+  { id: "yna-industry", name: "연합뉴스", tier: 0.9, enabled: true, url: "https://www.yna.co.kr/rss/industry.xml" },
+  { id: "yna-international", name: "연합뉴스", tier: 0.9, enabled: true, url: "https://www.yna.co.kr/rss/international.xml" },
+  { id: "hankyung-economy", name: "한국경제", tier: 0.8, enabled: false, url: "https://www.hankyung.com/feed/economy" },
+  { id: "hankyung-intl", name: "한국경제", tier: 0.8, enabled: false, url: "https://www.hankyung.com/feed/international" },
+  { id: "mk-economy", name: "매일경제", tier: 0.8, enabled: true, url: "https://www.mk.co.kr/rss/30100041/" },
+  // 정책브리핑(korea.kr) 부처별 RSS, USTR, 미 상무부, KOTRA 는 2026-10 점검 때 404/403/빈 피드라 뺐어요.
+  // (정부 발표를 받던 Google 뉴스의 정책브리핑 검색은 삭제했어요. 정책브리핑 직접 RSS 는 docs/sources.md 후보 참고)
+
+  // ── 해외 1차 출처 (2026-10 추가, feed-probe.yml 로 200 응답 확인) ──
+  // country: 본문에 상대국이 없을 때 쓰는 기본 상대국 (미국 정부 발표 → "미국 ○○" 이슈)
+  // skip: 매달 반복되는 행정 공고처럼 뉴스가 아닌 제목은 버려요
+  { id: "ustr", name: "USTR", tier: 1.0, enabled: true, url: "https://ustr.gov/rss.xml", official: true, lang: "en", country: "us" },
+  { id: "whitehouse", name: "White House", tier: 1.0, enabled: true, url: "https://www.whitehouse.gov/presidential-actions/feed/", official: true, lang: "en", country: "us" },
+  // 미 관보: 상무부 국제무역청(반덤핑·상계관세)·산업안보국(수출통제)·USTR 의 한국 관련 결정
+  { id: "fedreg-korea", name: "Federal Register", tier: 1.0, enabled: true, official: true, lang: "en", country: "us", all: true,
+    url: "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bterm%5D=Korea&conditions%5Bagencies%5D%5B%5D=international-trade-administration&conditions%5Bagencies%5D%5B%5D=industry-and-security-bureau&conditions%5Bagencies%5D%5B%5D=trade-representative-office-of-united-states&order=newest",
+    skip: /opportunity to request|initiation of (antidumping|five-year)|sunshine act|meeting|information collection|agency information|correction/i },
+  { id: "eu-press", name: "European Commission", tier: 1.0, enabled: true, url: "https://ec.europa.eu/commission/presscorner/api/rss?language=en&pagesize=50", official: true, lang: "en", country: "eu" },
+  // ── 해외 언론 ──
+  { id: "nikkei-asia", name: "Nikkei Asia", tier: 0.8, enabled: true, url: "https://asia.nikkei.com/rss/feed/nar", lang: "en" },
+  { id: "scmp-economy", name: "SCMP", tier: 0.8, enabled: true, url: "https://www.scmp.com/rss/318421/feed", lang: "en" },
+  // ── 해운 전문지 (운임·항로·항만) — Splash247 은 선박 금융·수주 기사가 대부분이라 2026-10 에 뺐어요 ──
+  { id: "gcaptain", name: "gCaptain", tier: 0.7, enabled: true, url: "https://gcaptain.com/feed/", lang: "en" },
+  { id: "loadstar", name: "The Loadstar", tier: 0.7, enabled: true, url: "https://theloadstar.com/feed/", lang: "en" },
+];
+
+// 신뢰 언론사 목록: 이름 앞부분 또는 원문 도메인이 맞아야 통과 (스포츠·연예 계열 제외). 지금은 출처 이름 정리·속보 신뢰도 확인에 써요
+// (Daum 등 포털 재전송은 원 언론사를 알 수 없어서 제외)
+const OUTLETS = [
+  { tier: 1.0, match: ["정책브리핑", "대한민국 정책브리핑", "산업통상자원부", "관세청", "기획재정부"], domains: ["korea.kr", "motie.go.kr", "customs.go.kr", "moef.go.kr"] },
+  { tier: 0.9, match: ["연합뉴스", "Yonhap"], domains: ["yna.co.kr", "yonhapnewstv.co.kr"] },
+  { tier: 0.9, match: ["뉴시스"], domains: ["newsis.com"] },
+  { tier: 0.9, match: ["뉴스1"], domains: ["news1.kr"] },
+  { tier: 0.9, match: ["Reuters", "로이터"], domains: ["reuters.com"] },
+  { tier: 0.9, match: ["Bloomberg", "블룸버그"], domains: ["bloomberg.com"] },
+  { tier: 0.9, match: ["Associated Press", "AP News"], domains: ["apnews.com"] },
+  { tier: 0.8, match: ["한국경제", "한경"], domains: ["hankyung.com"] },
+  { tier: 0.8, match: ["매일경제", "매경"], domains: ["mk.co.kr"] },
+  { tier: 0.8, match: ["서울경제", "Seoul Economic Daily"], domains: ["sedaily.com"] },
+  { tier: 0.8, match: ["머니투데이", "MTN"], domains: ["mt.co.kr", "mtn.co.kr"] },
+  { tier: 0.8, match: ["이데일리"], domains: ["edaily.co.kr"] },
+  { tier: 0.8, match: ["아시아경제"], domains: ["asiae.co.kr"] },
+  { tier: 0.8, match: ["헤럴드경제"], domains: ["heraldcorp.com"] },
+  { tier: 0.8, match: ["파이낸셜뉴스"], domains: ["fnnews.com"] },
+  { tier: 0.8, match: ["조선비즈", "Chosunbiz"], domains: ["biz.chosun.com"] },
+  { tier: 0.8, match: ["전자신문"], domains: ["etnews.com"] },
+  { tier: 0.8, match: ["디지털타임스"], domains: ["dt.co.kr"] },
+  { tier: 0.8, match: ["연합인포맥스"], domains: ["einfomax.co.kr"] },
+  { tier: 0.8, match: ["중앙일보"], domains: ["joongang.co.kr"] },
+  { tier: 0.8, match: ["조선일보"], domains: ["chosun.com"] },
+  { tier: 0.8, match: ["동아일보"], domains: ["donga.com"] },
+  { tier: 0.8, match: ["한겨레", "Hankyoreh"], domains: ["hani.co.kr"] },
+  { tier: 0.8, match: ["경향신문"], domains: ["khan.co.kr"] },
+  { tier: 0.8, match: ["서울신문"], domains: ["seoul.co.kr"] },
+  { tier: 0.8, match: ["KBS"], domains: ["kbs.co.kr"] },
+  { tier: 0.8, match: ["MBC"], domains: ["imbc.com"] },
+  { tier: 0.8, match: ["SBS"], domains: ["sbs.co.kr"] },
+  { tier: 0.8, match: ["YTN"], domains: ["ytn.co.kr"] },
+  { tier: 0.8, match: ["Financial Times"], domains: ["ft.com"] },
+  { tier: 0.8, match: ["Wall Street Journal", "WSJ"], domains: ["wsj.com"] },
+  { tier: 0.8, match: ["Nikkei"], domains: ["nikkei.com"] },
+  { tier: 0.8, match: ["CNBC"], domains: ["cnbc.com"] },
+  { tier: 0.8, match: ["South China Morning Post", "SCMP"], domains: ["scmp.com"] },
+  { tier: 0.7, match: ["뉴스핌"], domains: ["newspim.com"] },
+];
+
+// ── 2. 이슈 분류표 ───────────────────────────────────────────────────
+// 무역 이슈를 고정된 주제로 나눠요. 같은 주제 기사들이 하나의 "이슈"가 돼요.
+// kw: 기사 제목·요약에서 찾는 단어 · risk: 공급망 리스크로도 보여줄지
+const TOPICS = [
+  { id: "tariff", label: "관세", kw: ["관세", "상호관세", "보복관세", "tariff", "duties", "section 232", "section 301", "adjusting imports"] },
+  { id: "export_control", label: "수출통제", kw: ["수출통제", "수출 통제", "수출규제", "수출 규제", "수출제한", "엔티티 리스트", "엔티티리스트", "export control", "entity list", "dual-use"], risk: true },
+  { id: "trade_remedy", label: "반덤핑·무역구제", kw: ["반덤핑", "상계관세", "세이프가드", "무역구제", "anti-dumping", "antidumping", "countervailing", "safeguard"] },
+  { id: "agreement", label: "FTA·통상협정", kw: ["FTA", "자유무역협정", "통상협정", "CEPA", "RCEP", "CPTPP", "IPEF", "통상장관", "통상교섭", "trade agreement", "trade deal"] },
+  { id: "sanctions", label: "경제제재", kw: ["제재", "sanction"], risk: true },
+  { id: "shipping", label: "해운·물류", kw: ["해운", "운임", "컨테이너", "홍해", "수에즈", "파나마 운하", "물류대란", "항만", "freight", "shipping", "spot rate", "surcharge"], risk: true },
+  { id: "supply_chain", label: "공급망·핵심광물", kw: ["공급망", "핵심광물", "희토류", "요소수", "supply chain", "critical mineral", "rare earth"], risk: true },
+  { id: "fx", label: "환율", kw: ["환율", "원·달러", "원/달러", "원달러", "exchange rate"] },
+  { id: "energy", label: "유가·원자재", kw: ["국제유가", "유가 상승", "유가 하락", "유가 급등", "원유", "브렌트유", "WTI", "LNG", "원자재", "oil price", "crude"], risk: true },
+  { id: "subsidy", label: "보조금·산업정책", kw: ["IRA", "인플레이션감축법", "칩스법", "반도체법", "반도체 보조금", "산업 보조금", "생산 보조금", "세액공제", "CHIPS Act", "subsid"] },
+  { id: "customs", label: "통관·원산지", kw: ["통관", "관세청", "원산지", "수입 검역", "수입검역", "검역 협상", "밀수", "customs"] },
+  { id: "export_trend", label: "수출입 동향", kw: ["수출액", "수입액", "무역수지", "수출 증가", "수출 감소", "수출이", "수출입동향", "exports rose", "exports fell", "trade balance", "trade surplus", "export surge"] },
+];
+
+// 무역 관련 기사인지 거르는 기본 단어 (RSS 피드는 TOPICS 단어가 하나라도 있어야 남겨요)
+const TRADE_WORDS = ["수출", "수입", "무역", "통상", "관세", "export", "import", "trade"];
+
+// 상대국: 이슈 이름을 "미국 관세", "중국 수출통제" 처럼 나누는 데 써요
+const COUNTRIES = [
+  { id: "us", name: "미국", kw: ["미국", "美", "트럼프", "워싱턴", "백악관", "USTR", "U.S.", "United States", "Trump"] },
+  { id: "cn", name: "중국", kw: ["중국", "中", "베이징", "시진핑", "China", "Chinese", "Beijing"] },
+  { id: "eu", name: "EU", kw: ["EU", "유럽", "유럽연합", "European", "Europe"] },
+  { id: "jp", name: "일본", kw: ["일본", "日", "도쿄", "Japan"] },
+  { id: "vn", name: "베트남", kw: ["베트남", "Vietnam"] },
+  { id: "mx", name: "멕시코", kw: ["멕시코", "Mexico"] },
+  { id: "ca", name: "캐나다", kw: ["캐나다", "Canada"] },
+  { id: "ru", name: "러시아", kw: ["러시아", "露", "Russia"] },
+  { id: "me", name: "중동", kw: ["중동", "이란", "이스라엘", "홍해", "후티", "사우디", "Iran", "Red Sea", "Middle East"] },
+];
+
+
+// ── 4. 조치 방향 (강화/완화) 단어 ────────────────────────────────────
+// 단어 하나로 판단하는 강화·완화 단어. "강화"는 "협력 강화"처럼 반대 뜻에도 쓰여서 빼고, "관세 강화" 같은 짝 규칙(lib.js)으로만 봐요.
+const TIGHTEN = ["부과", "인상", "제재", "금지", "제한", "통제", "발동", "조사 착수", "보복", "맞불", "확대 적용", "압박", "위협", "협박", "단속", "장벽", "차단", "엔티티 리스트", "impose", "hike", "tighten", "ban", "restrict", "curb", "threat", "retaliat"];
+// "deal"·"agreement" 단독은 기업 거래("KKR deals")에도 쓰여서 "trade deal"처럼 무역 맥락일 때만 봐요
+const EASE = ["인하", "철폐", "면제", "유예", "완화", "해제", "타결", "철회", "감면", "합의", "폐지", "재개", "허용", "승인", "해소", "무관세", "exempt", "suspend", "ease", "lift", "waive", "trade deal", "trade agreement", "tariff cut"];
+// 제목에 이 단어가 하나도 없고 홍보성 단어(PROMO)만 있으면 제품 출시·행사 홍보 기사로 보고 이슈에서 빼요
+const CORE_TRADE = ["관세", "수출", "수입", "무역", "통상", "제재", "통제", "규제", "FTA", "협정", "반덤핑", "상계관세", "세이프가드",
+  "공급망", "핵심광물", "희토류", "운임", "해운", "환율", "유가", "원자재", "보조금", "IRA", "통관", "원산지", "tariff", "export", "import", "trade", "sanction"];
+const PROMO = ["출시", "론칭", "런칭", "신제품", "선보", "선봬", "개최", "세미나", "박람회", "전시회", "이벤트", "할인", "프로모션",
+  "기념식", "시상식", "수상", "기부", "봉사", "채용", "설명회", "팝업", "체험단", "[게시판]", "[인사]", "[부고]"];
+// 무역 단어가 제목에 있어도 무조건 홍보·행사로 보는 말 (2026-10: "관세청 ○○ 공모전", "품목분류 경진대회", "FTA 10주년 설명·상담회"가 Top 10에 들어옴)
+const HARD_PROMO = ["공모전", "경진대회", "아이디어 공모", "참가자 모집", "서포터즈", "기자단", "교육생", "아카데미", "상담회", "장바구니", "헤드라인"];
+// 주제 단어가 다른 뜻으로 쓰인 경우: 이 단어가 제목에 있으면 그 주제로 분류하지 않아요 (예: "마약 공급망")
+const TOPIC_EXCLUDE = {
+  supply_chain: ["마약", "보이스피싱", "범죄 조직", "도박"],
+  sanctions: ["징계", "출장정지", "경고 처분", "축구", "야구", "선수"],
+  shipping: ["택배 파업", "배달앱", "여행", "관광", "체육대회", "축제", "환승센터", "호텔", "숙박"],
+};
+// 뜻이 여러 개인 주제 단어 (2026-10 점수식 점검): "제재"는 공정위·금감원 제재금, "공급망"은 기업 ESG·금융·보안에도 쓰여요.
+// 제목에 block 이 있으면 이 단어들은 그 주제 단어로 세지 않아요. 같은 주제의 다른 단어(핵심광물·희토류 등)는 그대로 세요.
+// "무역 맥락 단어가 있어야 센다"는 방식도 시험했지만, 요약이 없는 기사(예: "한일 경제안보대화…공급망 안정 협력")까지 빠져서 쓰지 않았어요.
+const TOPIC_CONTEXT = {
+  sanctions: {
+    words: ["제재"],
+    block: /제재금|과징금|과태료|공정위|공정거래|금감원|금융감독원|금융위|방통위|방송통신|개인정보|담합|판매점|협회|행정처분|영업정지|입찰|납품대금|하도급|연동제/,
+  },
+  supply_chain: {
+    words: ["공급망", "supply chain"],
+    block: /esg|공급망 ?금융|금융지원|금융그룹|산업금융|행장|공급망 ?보안|sw 공급망|사이버|랜섬웨어|해킹|동반성장|교육|특징주|병원|의약품|영양|산업전|it 리스크/i,
+  },
+};
+// 대표 기사 관련도 기준 (0~1). 이보다 낮으면 그 이슈의 대표 기사로 쓰지 않고 다음 후보를 봐요.
+const LEAD_MIN_RELEVANCE = 0.6;
+
+const KOREA_WORDS = ["한국", "국내", "韓", "우리나라", "우리 기업", "수출기업", "K-", "Korea", "Korean", "Seoul"];
+
+// ── 5. 점수 설정 ─────────────────────────────────────────────────────
+const SCORE = {
+  windowDays: 7,          // 이번 주
+  baselineWeeks: 4,       // 비교 기준: 직전 4주 평균
+  halfLifeDays: 3.5,      // 오래된 기사일수록 반감 (3.5일마다 절반)
+  wVolume: 0.6,           // 보도량 비중 (팀의 0.6/0.4 공식을 안정화해 유지)
+  wMomentum: 0.4,         // 증가 추세 비중
+  relevanceFloor: 0.6,    // 한국 관련도가 0이어도 남기는 최소 배수
+  dupJaccard: 0.55,       // 제목 유사도 이 이상이면 같은 기사로 묶음
+  archiveDays: 42,        // 기사 보관 기간
+  smoothing: 0.5,         // 점유율 계산 때 0건 이슈도 비교할 수 있게 더하는 값 (라플라스 평활)
+  minReports: 2,          // 이번 주 기사가 이보다 적으면 Top10 후보에서 제외 (정부 발표는 1건도 허용)
+  mmrLambda: 0.7,         // Top10 고를 때 점수 vs 다양성 비중 (MMR, 1이면 점수만)
+  mmrKeep: 3,             // 점수 상위 3개는 다양성 규칙과 상관없이 Top10에 넣어요 (2026-10)
+  newsCount: 20,          // 뉴스 피드에 싣는 기사 수
+  minBaseline: 50,        // 직전 4주 기사가 이보다 적으면 추세를 평소(0.5)로 둬요
+  momentumPrior: 5,       // 이슈 추세 축소 강도: 기사 5건이면 평소 대비 차이의 절반만 반영 (2026-10 검토로 추가)
+  outletDecay: 0.5,       // 한 이슈에서 같은 언론사 k번째 기사는 무게 × 1/k^0.5 (속보·2보·종합 반복 보도 억제, 2026-10)
+};
+
+module.exports = { TOPIC_EXCLUDE, TOPIC_CONTEXT, CORE_TRADE, PROMO, HARD_PROMO, LEAD_MIN_RELEVANCE, FEEDS, COUNTRIES, OUTLETS, TOPICS, TRADE_WORDS, TIGHTEN, EASE, KOREA_WORDS, SCORE };
